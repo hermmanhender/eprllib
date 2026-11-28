@@ -37,6 +37,7 @@ class EnvironmentConfig:
     episode_fn_config: Dict[str, Any] = {}
     cut_episode_len: int = CUT_EPISODE_LEN
     ep_version: str = EP_VERSION
+    finite_horizon: bool = False
 
     def __init__(self):
         """
@@ -50,6 +51,7 @@ class EnvironmentConfig:
         self.timeout: float | int = TIMEOUT
         self.evaluation: bool = False
         self.ep_version: str = EP_VERSION
+        self.finite_horizon: bool = False
 
         # Agents configuration
         self.agents_config: Optional[Dict[str, AgentSpec|Dict[str, Any]]] = None
@@ -192,6 +194,7 @@ class EnvironmentConfig:
         timeout: float|int = TIMEOUT,
         evaluation: bool = False,
         ep_version: str = "24-2-0",
+        finite_horizon: bool = False,
         ) -> None:
         """
         This method is used to modify the general configuration of the environment.
@@ -203,6 +206,7 @@ class EnvironmentConfig:
             ep_terminal_output (Optional[bool]): Flag to enable or disable terminal output from EnergyPlus.
             timeout (Optional[float | int]): Timeout for the simulation.
             evaluation (bool): Flag to indicate if the environment is in evaluation mode.
+            finite_horizon (bool): Flag to indicate if the environment should use a finite horizon.
         """
         self.epjson_path = epjson_path
         self.epw_path = epw_path
@@ -211,6 +215,7 @@ class EnvironmentConfig:
         self.timeout = timeout
         self.evaluation = evaluation
         self.ep_version = ep_version
+        self.finite_horizon = finite_horizon
 
     def agents(
         self,
