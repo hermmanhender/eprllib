@@ -127,7 +127,7 @@ class ObservationSpec:
             occupation_schedule (Tuple[str, str, str]): Occupation schedule for the user occupation forecast. Default is None.
             occupation_prediction_hours (int): Occupation prediction hours for the user occupation forecast. Default is 24.
             occupation_forecast_timesteps_per_hour (int): EnergyPlus zone timesteps per hour, used to size
-                forecast observations. Default is 6 and must match the simulation.
+                forecast observations. Must match the simulation and be between 1 and 6. Default is 6.
             confidence_level (float): Confidence level for the user occupation forecast. Default is 0.95.
             lambdaa (float): Decay value of the confidence level. Default is 0.05.
 
@@ -198,8 +198,8 @@ class ObservationSpec:
         self.occupation_prediction_hours = occupation_prediction_hours
         if (isinstance(occupation_forecast_timesteps_per_hour, bool)
                 or not isinstance(occupation_forecast_timesteps_per_hour, int)
-                or occupation_forecast_timesteps_per_hour < 1):
-            raise ValueError("ObservationSpec: occupation_forecast_timesteps_per_hour must be a positive integer.")
+                or not 1 <= occupation_forecast_timesteps_per_hour <= 6):
+            raise ValueError("ObservationSpec: occupation_forecast_timesteps_per_hour must be an integer between 1 and 6.")
         self.occupation_forecast_timesteps_per_hour = occupation_forecast_timesteps_per_hour
         self.lambdaa = lambdaa
 

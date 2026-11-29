@@ -168,6 +168,7 @@ class EnvironmentRunner:
         self.initialized = False
         self.init_handles = False
         self.simulation_complete = False
+        self.occupancy_forecast_error: Optional[Exception] = None
         self.first_observation = True
         self.obs = {}
         self.infos = {agent: {} for agent in self.agents}
@@ -319,7 +320,21 @@ class EnvironmentRunner:
             agent_states[agent].update(self.get_weather_prediction(state_argument, agent))
             agent_states[agent].update(self.get_actuators_state(state_argument, agent))
             agent_states[agent].update(self.get_other_obs(agent))
-            agent_states[agent].update(self.get_user_occupation_forecast(state_argument, agent))
+            try:
+                agent_states[agent].update(self.get_user_occupation_forecast(state_argument, agent))
+            except Exception as exc:
+                self.occupancy_forecast_error = exc
+                self.sim_results = -1
+                self.simulation_complete = True
+                logger.error(f"EnvironmentRunner: Occupancy forecast failed: {exc}")
+                try:
+                    self.api.runtime.stop_simulation(state_argument)
+                except Exception as stop_error:
+                    logger.error(f"EnvironmentRunner: Failed to stop EnergyPlus: {stop_error}")
+                finally:
+                    self.obs_event.set()
+                    self.infos_event.set()
+                return
 
         # Filter the observation.
         for agent in self.agents:
@@ -888,6 +903,17 @@ class EnvironmentRunner:
         Returns:
             Dict[str,Any]: User occupation forecast dict values for the actual timestep.
         """
+        if self.observation_config[agent]['user_occupation_forecast']:
+            num_timesteps = self.api.exchange.num_time_steps_in_hour(state_argument)
+            configured_timesteps = self.observation_config[agent].get("occupation_forecast_timesteps_per_hour", 6)
+            if not isinstance(configured_timesteps, int) or isinstance(configured_timesteps, bool) or not 1 <= configured_timesteps <= 6:
+                raise ValueError("occupation_forecast_timesteps_per_hour must be an integer between 1 and 6.")
+            if num_timesteps != configured_timesteps:
+                raise ValueError(
+                    f"occupation_forecast_timesteps_per_hour ({configured_timesteps}) must match "
+                    f"the EnergyPlus timesteps per hour ({num_timesteps})."
+                )
+
         # Get timestep variables that are needed as input for some data_exchange methods.
         if self.observation_config[agent]['user_occupation_function']:
 
@@ -905,13 +931,6 @@ class EnvironmentRunner:
 
         if self.observation_config[agent]['user_occupation_forecast']:
             variables: Dict[str,Any] = {}
-            num_timesteps = self.api.exchange.num_time_steps_in_hour(state_argument)
-            configured_timesteps = self.observation_config[agent].get("occupation_forecast_timesteps_per_hour", 6)
-            if num_timesteps != configured_timesteps:
-                raise ValueError(
-                    f"occupation_forecast_timesteps_per_hour ({configured_timesteps}) must match "
-                    f"the EnergyPlus timesteps per hour ({num_timesteps})."
-                )
             forecast_vector = self.occupancy_forecast_fn(
                 self.api.exchange.hour(state_argument),
                 self.api.exchange.day_of_month(state_argument),
@@ -928,12 +947,17 @@ class EnvironmentRunner:
 
             for h in range(24):
                 for timestep in range(1, num_timesteps+1):
-                    variables.update({get_user_occupation_forecast_name(agent,h,timestep): forecast_vector[h][timestep]})
+                    variables.update({get_user_occupation_forecast_name(agent,h,timestep): float(forecast_vector[h][timestep])})
 
             return variables
 
         else:
             return {}
+
+    def raise_occupancy_forecast_error(self) -> None:
+        """Propagate an occupancy callback failure to the environment thread."""
+        if self.occupancy_forecast_error is not None:
+            raise self.occupancy_forecast_error
 
 
 

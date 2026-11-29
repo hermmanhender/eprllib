@@ -1,7 +1,10 @@
 import json
+import importlib
 import sys
+from fractions import Fraction
 from queue import Queue
 from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -129,9 +132,95 @@ def test_timestep_count_must_match_simulation(runner_factory):
 
 
 def test_bad_timestep_configuration():
-    with pytest.raises(ValueError, match="positive integer"):
-        ObservationSpec(occupation_forecast_timesteps_per_hour=0)
+    for count in (0, 7, True):
+        with pytest.raises(ValueError, match="integer between 1 and 6"):
+            ObservationSpec(occupation_forecast_timesteps_per_hour=count)
 
 
 def test_default_callable_selection():
     assert validate_occupancy_forecast_fn(None) is calculate_occupancy_forecast
+
+
+def test_real_probabilities_are_converted_for_filters(runner_factory):
+    runner = runner_factory(lambda *args: {
+        hour: {step: Fraction(1, 2) for step in range(1, args[-1] + 1)}
+        for hour in range(24)
+    })
+    configure_runner(runner)
+    assert all(type(value) is float for value in runner.get_user_occupation_forecast(None, "agent").values())
+
+
+def test_forecast_failure_wakes_waiters_and_stops_simulation(runner_factory, monkeypatch):
+    runner = runner_factory(lambda *args: {})
+    configure_runner(runner)
+    runner.agents = ["agent"]
+    runner.api.runtime = SimpleNamespace(stop_simulation=Mock())
+    monkeypatch.setattr(runner, "_init_callback", lambda state: True)
+    for method in (
+        "get_variables_state", "get_internal_variables_state", "get_meters_state",
+        "get_simulation_parameters_values", "get_zone_simulation_parameters_values",
+        "get_weather_prediction", "get_actuators_state", "get_other_obs",
+    ):
+        monkeypatch.setattr(runner, method, lambda *args: {})
+
+    runner._collect_obs(None)
+
+    assert runner.obs_event.is_set() and runner.infos_event.is_set()
+    assert runner.simulation_complete
+    runner.api.runtime.stop_simulation.assert_called_once_with(None)
+    with pytest.raises(ValueError, match="hour keys"):
+        runner.raise_occupancy_forecast_error()
+
+
+@pytest.mark.parametrize("environment_name", ["SingleAgentEnvironment", "MultiAgentEnvironment"])
+def test_reset_passes_callable_and_propagates_callback_error(environment_name, runner_factory, monkeypatch):
+    module = importlib.import_module(f"eprllib.Environment.{environment_name}")
+    environment = getattr(module, environment_name).__new__(getattr(module, environment_name))
+    custom = lambda *args: {}
+    runner = runner_factory(custom)
+    error = ValueError("invalid occupancy forecast")
+    runner.occupancy_forecast_error = error
+    runner.start = lambda: runner.obs_event.set()
+    constructor = Mock(return_value=runner)
+    monkeypatch.setattr(module, "EnvironmentRunner", constructor)
+    environment.env_config = {
+        "agents_config": {}, "occupancy_forecast_fn": custom, "ep_terminal_output": False,
+        "timeout": 1, "epw_path": "", "output_path": "", "epjson_path": "", "evaluation": False,
+    }
+    environment.episode_fn = SimpleNamespace(
+        get_episode_config=lambda config: config, get_episode_agents=lambda agents: [],
+    )
+    environment.possible_agents = []
+    environment.filter_fn = {}
+    environment.action_mapper_fn = {}
+    environment.connector_fn = None
+    environment.runner = None
+    environment.episode = -1
+    environment.terminateds = True
+    environment.ep_version = "24-2-0"
+
+    with pytest.raises(ValueError, match="invalid occupancy forecast"):
+        environment.reset()
+    assert constructor.call_args.kwargs["occupancy_forecast_fn"] is custom
+
+
+@pytest.mark.parametrize("environment_name", ["SingleAgentEnvironment", "MultiAgentEnvironment"])
+def test_step_propagates_callback_error_after_wait(environment_name, runner_factory):
+    module = importlib.import_module(f"eprllib.Environment.{environment_name}")
+    environment = getattr(module, environment_name).__new__(getattr(module, environment_name))
+    runner = runner_factory()
+    environment.runner = runner
+    environment.env_config = {"evaluation": False, "timeout": 1}
+    environment.timestep = 0
+    environment.cut_episode_len = 0
+    environment.agents = environment.possible_agents = []
+    environment.episode_fn = SimpleNamespace(get_timestep_agents=lambda agents: agents)
+    environment.act_queue, environment.obs_queue, environment.infos_queue = Queue(), Queue(), Queue()
+
+    def fail_during_wait(timeout):
+        runner.occupancy_forecast_error = ValueError("invalid occupancy forecast")
+        return True
+
+    runner.obs_event.wait = fail_during_wait
+    with pytest.raises(ValueError, match="invalid occupancy forecast"):
+        environment.step({})

@@ -29,8 +29,9 @@ another using ``user_type``. Occupancy actuation still uses the existing
 Forecasts contain a rolling 24 hours (potentially spanning today and tomorrow),
 not 48 hours. Each hour has one probability per EnergyPlus zone timestep. Set
 ``occupation_forecast_timesteps_per_hour`` in the observation spec to match the
-model's timesteps per hour (default 6); it determines the observation space size.
-The bundled profiles contain six values per hour. The existing
+model's timesteps per hour (1 to 6, default 6); it determines the observation
+space size. The bundled profiles contain six values per hour and are also used
+for occupancy actuation. The existing
 ``occupation_prediction_hours`` argument is passed to the function for
 compatibility but does not change this 24-hour observation contract.
 
