@@ -28,7 +28,10 @@ from ..Utils.observation_utils import (
     get_parameter_prediction_name,
     get_user_occupation_forecast_name
 )
-from ..Utils.env_utils import calculate_occupancy, calculate_occupancy_forecast
+from ..Utils.env_utils import (
+    calculate_occupancy, OccupancyForecastFn,
+    validate_occupancy_forecast_fn, validate_occupancy_forecast,
+)
 from ..Utils.add_ep_to_path import EP_API_add_path
 from .. import EP_VERSION
 from ..Utils.logger import logger
@@ -87,7 +90,8 @@ class EnvironmentRunner:
         generals_config: Dict[str, Any],
         actuator_config: Dict[str, Any],
         ep_worker_path: Optional[str],
-        ep_version: str = "24-2-0"
+        ep_version: str = "24-2-0",
+        occupancy_forecast_fn: Optional[OccupancyForecastFn] = None,
         ) -> None:
         """
         Initializes the BaseRunner object.
@@ -105,6 +109,7 @@ class EnvironmentRunner:
             observation_config (Dict[str, Any]): Configuration for observations.
             generals_config (Dict[str, Any]): Configuration for general settings.
             actuator_config (Dict[str, Any]): Configuration for actuators.
+            occupancy_forecast_fn: Optional callable matching calculate_occupancy_forecast.
         """
         # Asignation of variables.
         self.episode = episode
@@ -116,6 +121,7 @@ class EnvironmentRunner:
         self.generals_config = generals_config
         self.actuator_config = actuator_config
         self.ep_worker_path = ep_worker_path
+        self.occupancy_forecast_fn = validate_occupancy_forecast_fn(occupancy_forecast_fn)
 
         # 1. Validación robusta: Detecta tanto 'None' como strings vacíos '""'
         if not self.ep_worker_path:
@@ -899,7 +905,14 @@ class EnvironmentRunner:
 
         if self.observation_config[agent]['user_occupation_forecast']:
             variables: Dict[str,Any] = {}
-            forecast_vector = calculate_occupancy_forecast(
+            num_timesteps = self.api.exchange.num_time_steps_in_hour(state_argument)
+            configured_timesteps = self.observation_config[agent].get("occupation_forecast_timesteps_per_hour", 6)
+            if num_timesteps != configured_timesteps:
+                raise ValueError(
+                    f"occupation_forecast_timesteps_per_hour ({configured_timesteps}) must match "
+                    f"the EnergyPlus timesteps per hour ({num_timesteps})."
+                )
+            forecast_vector = self.occupancy_forecast_fn(
                 self.api.exchange.hour(state_argument),
                 self.api.exchange.day_of_month(state_argument),
                 self.api.exchange.month(state_argument),
@@ -909,11 +922,12 @@ class EnvironmentRunner:
                 self.observation_config[agent]['occupation_prediction_hours'],
                 self.observation_config[agent]['confidence_level'],
                 self.observation_config[agent]['lambdaa'],
-                self.api.exchange.num_time_steps_in_hour(state_argument)
+                num_timesteps
             )
+            validate_occupancy_forecast(forecast_vector, num_timesteps)
 
             for h in range(24):
-                for timestep in range(1, self.api.exchange.num_time_steps_in_hour(state_argument)+1):
+                for timestep in range(1, num_timesteps+1):
                     variables.update({get_user_occupation_forecast_name(agent,h,timestep): forecast_vector[h][timestep]})
 
             return variables

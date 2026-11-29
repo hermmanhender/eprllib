@@ -295,7 +295,8 @@ class MultiAgentEnvironment(MultiAgentEnv):
                 generals_config = generals_config,
                 actuator_config = actuator_config,
                 ep_worker_path = self.env_config.get("ep_workers_paths", {}).get(self.worker_index, None),
-                ep_version = self.ep_version
+                ep_version = self.ep_version,
+                occupancy_forecast_fn = self.env_config.get("occupancy_forecast_fn")
             )
             # Divide the thread in two in this point.
             self.runner.start()

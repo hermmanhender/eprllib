@@ -38,6 +38,7 @@ class ObservationSpec:
     zone_type: str = VALID_ZONE_TYPES[0]
     occupation_schedule: Optional[Tuple[str, str, str]] = None
     occupation_prediction_hours: int = 24
+    occupation_forecast_timesteps_per_hour: int = 6
     confidence_level: float = 0.95
     lambdaa: float = 0.05
 
@@ -60,7 +61,8 @@ class ObservationSpec:
         occupation_schedule: Optional[Tuple[str, str, str]] = None,
         occupation_prediction_hours: int = 24,
         confidence_level: float = 0.95,
-        lambdaa: float = 0.05
+        lambdaa: float = 0.05,
+        occupation_forecast_timesteps_per_hour: int = 6,
         ) -> None:
         """
         Construction method.
@@ -124,6 +126,8 @@ class ObservationSpec:
             zone_type (str): Type of zone. Default is 'Office'
             occupation_schedule (Tuple[str, str, str]): Occupation schedule for the user occupation forecast. Default is None.
             occupation_prediction_hours (int): Occupation prediction hours for the user occupation forecast. Default is 24.
+            occupation_forecast_timesteps_per_hour (int): EnergyPlus zone timesteps per hour, used to size
+                forecast observations. Default is 6 and must match the simulation.
             confidence_level (float): Confidence level for the user occupation forecast. Default is 0.95.
             lambdaa (float): Decay value of the confidence level. Default is 0.05.
 
@@ -192,6 +196,11 @@ class ObservationSpec:
         # Occupation forecast.
         self.occupation_schedule = occupation_schedule
         self.occupation_prediction_hours = occupation_prediction_hours
+        if (isinstance(occupation_forecast_timesteps_per_hour, bool)
+                or not isinstance(occupation_forecast_timesteps_per_hour, int)
+                or occupation_forecast_timesteps_per_hour < 1):
+            raise ValueError("ObservationSpec: occupation_forecast_timesteps_per_hour must be a positive integer.")
+        self.occupation_forecast_timesteps_per_hour = occupation_forecast_timesteps_per_hour
         self.lambdaa = lambdaa
 
     def __getitem__(self, key:str) -> Any:
