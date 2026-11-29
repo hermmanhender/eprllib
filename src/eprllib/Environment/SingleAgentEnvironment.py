@@ -295,12 +295,14 @@ class SingleAgentEnvironment(gym.Env): # type: ignore
                 generals_config = generals_config,
                 actuator_config = actuator_config,
                 ep_worker_path = self.env_config.get("ep_workers_paths", {}).get(self.worker_index, None),
-                ep_version = self.ep_version
+                ep_version = self.ep_version,
+                occupancy_forecast_fn = self.env_config.get("occupancy_forecast_fn")
             )
             # Divide the thread in two in this point.
             self.runner.start()
             # Wait untill an observation and an infos are made, and get the values.
             self.runner.obs_event.wait()
+            self.runner.raise_occupancy_forecast_error()
             self.last_obs = self.obs_queue.get()
             self.runner.infos_event.wait()
             self.last_infos = self.infos_queue.get()
@@ -356,6 +358,7 @@ class SingleAgentEnvironment(gym.Env): # type: ignore
 
         # check for simulation errors.
         assert self.runner is not None, "EnergyPlus Runner is not initialized. Please call reset() first."
+        self.runner.raise_occupancy_forecast_error()
         if self.runner.failed():
             self.terminateds = True
             logger.error("SingleAgentEnvironment: EnergyPlus failed with an error!")
@@ -384,6 +387,7 @@ class SingleAgentEnvironment(gym.Env): # type: ignore
 
                 # Get the return observation and infos after the action is applied.
                 self.runner.obs_event.wait(timeout=timeout)
+                self.runner.raise_occupancy_forecast_error()
                 current_obs = self.obs_queue.get(timeout=timeout)
                 self.runner.infos_event.wait(timeout=timeout)
                 infos = self.infos_queue.get(timeout=timeout)

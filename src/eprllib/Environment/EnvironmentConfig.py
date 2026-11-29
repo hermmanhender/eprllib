@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 from ..Episodes.BaseEpisode import BaseEpisode
 from ..Episodes.DefaultEpisode import DefaultEpisode
+from ..Utils.env_utils import OccupancyForecastFn, validate_occupancy_forecast_fn
 from ..Connectors.BaseConnector import BaseConnector
 from . import TIMEOUT, CUT_EPISODE_LEN
 from ..Utils.parallel_setup import parallel_energyplus_setup
@@ -38,6 +39,7 @@ class EnvironmentConfig:
     cut_episode_len: int = CUT_EPISODE_LEN
     ep_version: str = EP_VERSION
     finite_horizon: bool = False
+    occupancy_forecast_fn: Optional[OccupancyForecastFn] = None
 
     def __init__(self):
         """
@@ -52,6 +54,7 @@ class EnvironmentConfig:
         self.evaluation: bool = False
         self.ep_version: str = EP_VERSION
         self.finite_horizon: bool = False
+        self.occupancy_forecast_fn: Optional[OccupancyForecastFn] = None
 
         # Agents configuration
         self.agents_config: Optional[Dict[str, AgentSpec|Dict[str, Any]]] = None
@@ -195,6 +198,7 @@ class EnvironmentConfig:
         evaluation: bool = False,
         ep_version: str = "24-2-0",
         finite_horizon: bool = False,
+        occupancy_forecast_fn: Optional[OccupancyForecastFn] = None,
         ) -> None:
         """
         This method is used to modify the general configuration of the environment.
@@ -207,6 +211,7 @@ class EnvironmentConfig:
             timeout (Optional[float | int]): Timeout for the simulation.
             evaluation (bool): Flag to indicate if the environment is in evaluation mode.
             finite_horizon (bool): Flag to indicate if the environment should use a finite horizon.
+            occupancy_forecast_fn: Optional callable matching calculate_occupancy_forecast.
         """
         self.epjson_path = epjson_path
         self.epw_path = epw_path
@@ -216,6 +221,9 @@ class EnvironmentConfig:
         self.evaluation = evaluation
         self.ep_version = ep_version
         self.finite_horizon = finite_horizon
+        if occupancy_forecast_fn is not None:
+            validate_occupancy_forecast_fn(occupancy_forecast_fn)
+        self.occupancy_forecast_fn = occupancy_forecast_fn
 
     def agents(
         self,

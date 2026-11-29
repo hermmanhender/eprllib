@@ -3,8 +3,12 @@ Environment Utilities
 =====================
 
 """
-from typing import List, Dict
-from .constants import OCCUPATION_PROFILES
+from typing import List, Dict, Callable, Optional
+from collections.abc import Mapping
+from inspect import signature
+from math import isfinite
+from numbers import Real
+from .constants import OCCUPATION_PROFILES, VALID_USER_TYPES, VALID_ZONE_TYPES
 from numpy import random, exp
 from datetime import datetime, timedelta
 
@@ -88,31 +92,31 @@ def calculate_occupancy_forecast(
     current_day: int,
     current_month: int,
     current_year: int,
-    user_type: str,
-    zone_type: str,
+    user_type: str = VALID_USER_TYPES[0],
+    zone_type: str = VALID_ZONE_TYPES[0],
     occupation_prediction_hours: int = 24,
     confidence_level: float = 0.95,
     lambdaa: float = 0.05,
     num_time_steps_in_hour: int = 6
 ) -> Dict[int, Dict[int, float]]:
     """
-    Calculates current occupancy and a probability forecast for a specific area type.
+    Calculate the rolling 24-hour occupancy probability forecast for an area.
 
     Args:
         current_hour (int): Current time (0-23).
         current_day (int): Day of the month (1-31).
         current_month (int): Month of the year (1-12).
         current_year (int): Current year (e.g., 2023).
-        current_holiday (bool): True if the current day is a holiday.
         user_type (str): The occupancy profile to use.
-        zone_type (str): The type of zone to simulate ('day' or 'night').
+        zone_type (str): The type of zone to simulate ('daytime' or 'nightly').
+        occupation_prediction_hours (int): Retained for compatibility; the forecast has 24 hours.
         confidence_level (float): Confidence that the occupancy is the same that the deterministic.
         lambdaa (float): Decay value of the confidence level.
+        num_time_steps_in_hour (int): Number of zone timesteps in each hour.
 
     Returns:
-        tuple[int, list[float]]: Una tupla conteniendo:
-            - int: El número estimado de personas presentes en la hora actual.
-            - dict[int, listfloat]]: Un diccionario con claves para la hora y una lista con valores de probabilidad (0-1) de ocupación para cada paso de tiempo.
+        Dict[int, Dict[int, float]]: Hours 0 through 23 mapped to one-based
+        timesteps and their occupancy probabilities.
     """
     current_time_obj = datetime(current_year, current_month, current_day, current_hour)
 
@@ -143,3 +147,43 @@ def calculate_occupancy_forecast(
             })
 
     return forecast_probabilities
+
+
+OccupancyForecast = Dict[int, Dict[int, float]]
+OccupancyForecastFn = Callable[[int, int, int, int, str, str, int, float, float, int], OccupancyForecast]
+
+
+def validate_occupancy_forecast_fn(
+    forecast_fn: Optional[OccupancyForecastFn],
+) -> OccupancyForecastFn:
+    """Select the default forecast or validate a custom callable's signature."""
+    if forecast_fn is None:
+        return calculate_occupancy_forecast
+    if not callable(forecast_fn):
+        raise TypeError("occupancy_forecast_fn must be a callable or None.")
+    try:
+        signature(forecast_fn).bind(0, 1, 1, 2024, "", "", 24, 0.95, 0.05, 6)
+    except (TypeError, ValueError) as exc:
+        raise TypeError(
+            "occupancy_forecast_fn must accept 10 positional arguments: current_hour, "
+            "current_day, current_month, current_year, user_type, zone_type, "
+            "occupation_prediction_hours, confidence_level, lambdaa, num_time_steps_in_hour."
+        ) from exc
+    return forecast_fn
+
+
+def validate_occupancy_forecast(forecast: OccupancyForecast, num_time_steps_in_hour: int) -> None:
+    """Validate the forecast matrix before using it in observations."""
+    if not isinstance(forecast, Mapping) or set(forecast) != set(range(24)):
+        raise ValueError("occupancy_forecast_fn must return a mapping with hour keys 0 through 23.")
+    for hour in range(24):
+        timesteps = forecast[hour]
+        if not isinstance(timesteps, Mapping) or set(timesteps) != set(range(1, num_time_steps_in_hour + 1)):
+            raise ValueError(
+                f"occupancy_forecast_fn hour {hour} must map timestep keys 1 through {num_time_steps_in_hour} to probabilities."
+            )
+        for timestep, value in timesteps.items():
+            if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value) or not 0 <= value <= 1:
+                raise ValueError(
+                    f"occupancy_forecast_fn probability at hour {hour}, timestep {timestep} must be a finite number between 0 and 1."
+                )
