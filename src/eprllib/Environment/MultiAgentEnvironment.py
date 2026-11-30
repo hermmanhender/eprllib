@@ -505,14 +505,10 @@ class MultiAgentEnvironment(MultiAgentEnv):
         """
         Placeholder method for rendering functionality.
         """
-        pass
-
-    @staticmethod
-    def from_checkpoint(
-        cls, # type: ignore
-        path: str
-    ) -> "MultiAgentEnvironment":
-        msg = "Environment: This method is not implemented yet. Please implement it in the child class."
+        msg = """
+            Environment: This method is not implemented yet.
+            Please implement it in the child class.
+            """
         logger.error(msg)
         raise NotImplementedError(msg)
 
