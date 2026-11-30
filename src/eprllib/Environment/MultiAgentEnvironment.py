@@ -11,7 +11,6 @@ from typing import Any, Dict, Optional, Tuple, List
 from gymnasium import spaces
 from ray.rllib.env.multi_agent_env import MultiAgentEnv
 
-from .EnvironmentConfig import EnvironmentConfig
 from .EnvironmentRunner import EnvironmentRunner
 from ..Agents.Rewards.BaseReward import BaseReward
 from ..Agents.Filters.BaseFilter import BaseFilter
@@ -517,8 +516,6 @@ class MultiAgentEnvironment(MultiAgentEnv):
         logger.error(msg)
         raise NotImplementedError(msg)
 
-    def get_default_config(cls) -> EnvironmentConfig: # type: ignore
-        return EnvironmentConfig()
 
     def get_episode_folder_path(self) -> str:
         episode_folder_path = self.runner.__getattribute__("episode_folder_path")
