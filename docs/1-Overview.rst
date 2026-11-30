@@ -63,7 +63,7 @@ train DRL agents effectively.
 Software requirements
 ---------------------
 
-The library is operating system agnostic. ``eprllib`` requires **Python >3.10 and <3.13 higher** and **EnergyPlus 9.3 
+The library is operating system agnostic. ``eprllib`` requires **Python >=3.12 and <=3.14** and **EnergyPlus 9.3
 or higher**, with the last version available recommended. ``ray`` and another dependencies will be automatically 
 installed during the ``eprllib`` installation.
 
