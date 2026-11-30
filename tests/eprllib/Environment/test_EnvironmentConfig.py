@@ -1,3 +1,82 @@
+import logging
+from pathlib import Path
+from tempfile import mkdtemp
+from unittest.mock import patch
+
+import pytest
+
+from eprllib.Connectors.BaseConnector import BaseConnector
+from eprllib.Environment.EnvironmentConfig import EnvironmentConfig
+
+
+def test_update_from_dict_retains_custom_settings_and_warns(caplog: pytest.LogCaptureFixture):
+    config = EnvironmentConfig()
+    with caplog.at_level(logging.WARNING, logger="ray.rllib"):
+        result = config.update_from_dict({"timeout": 12, "custom_setting": {"value": 1}})
+
+    assert result is config
+    assert config.timeout == 12
+    assert config["custom_setting"] == {"value": 1}
+    assert "custom_setting" in caplog.text
+    assert "timeout" not in caplog.text
+
+
+def test_from_dict_preserves_defaults_and_subclass_settings(caplog: pytest.LogCaptureFixture):
+    class CustomConfig(EnvironmentConfig):
+        def __init__(self):
+            super().__init__()
+            self.extra = 0
+
+    with caplog.at_level(logging.WARNING, logger="ray.rllib"):
+        config = CustomConfig.from_dict({"extra": 7, "epw_path": "weather.epw"})
+
+    assert isinstance(config, CustomConfig)
+    assert config.extra == 7
+    assert config.epw_path == "weather.epw"
+    assert config.epjson_path is None
+    assert not caplog.records
+
+
+def test_custom_settings_survive_to_dict_round_trip(tmp_path: Path):
+    config = EnvironmentConfig.from_dict({
+        "output_path": str(tmp_path),
+        "agents_config": {"agent": {}},
+        "connector_fn": BaseConnector,
+        "custom_setting": "custom value",
+    })
+    with patch("eprllib.Environment.EnvironmentConfig.EP_API_add_path", return_value="energyplus"), \
+         patch("eprllib.Environment.EnvironmentConfig.parallel_energyplus_setup", return_value={0: "worker"}):
+        built = config.to_dict().copy()
+        restored = EnvironmentConfig.from_dict(built)
+        rebuilt = restored.to_dict()
+
+    assert rebuilt == built
+    assert rebuilt["custom_setting"] == "custom value"
+    assert rebuilt["agents_config"]["agent"]["agent_id"] == 0
+
+
+def test_default_output_path_is_created_and_remains_available(tmp_path: Path):
+    config = EnvironmentConfig()
+    config.agents_config = {"agent": {}}
+    config.connector_fn = BaseConnector
+
+    with patch(
+        "eprllib.Environment.EnvironmentConfig.mkdtemp",
+        side_effect=lambda prefix: mkdtemp(prefix=prefix, dir=tmp_path),
+    ), patch(
+        "eprllib.Environment.EnvironmentConfig.EP_API_add_path",
+        return_value="energyplus",
+    ), patch(
+        "eprllib.Environment.EnvironmentConfig.parallel_energyplus_setup",
+        return_value={0: "worker"},
+    ):
+        built = config.to_dict()
+
+    output_path = Path(built["output_path"])
+    assert output_path.is_dir()
+    assert output_path.name.startswith("eprllib_output")
+
+
 # """
 # Test EnvironmentConfig
 # =====================
