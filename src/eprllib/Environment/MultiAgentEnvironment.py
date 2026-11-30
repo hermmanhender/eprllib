@@ -61,8 +61,8 @@ class MultiAgentEnvironment(MultiAgentEnv):
     env_config: Dict[str, Any]
     episode_fn: BaseEpisode
     connector_fn: BaseConnector
-    possible_agents: List[str]
-    agents: List[str]
+    possible_agents: List[str]  # type: ignore[assignment]
+    agents: List[str]  # type: ignore[assignment]
     reward_fn: Dict[str, BaseReward]
     action_mapper_fn: Dict[str, BaseActionMapper]
     filter_fn: Dict[str, BaseFilter]
@@ -97,9 +97,12 @@ class MultiAgentEnvironment(MultiAgentEnv):
 
         # === AGENTS === #
         # Define all agent IDs that might even show up in your episodes.
-        self.possible_agents = [key for key in self.env_config["agents_config"].keys()]
+        self.possible_agents = list(self.env_config["agents_config"].keys())  # type: ignore[assignment]
 
-        assert len(self.possible_agents) > 0, f"Environment: At least one agent must be defined in the environment."
+        assert len(self.possible_agents) > 0, f"""
+        Environment: At least one agent must be defined in the
+        environment, but {len(self.possible_agents)} were found.
+        """
 
         logger.info("Environment: Possible agents: %s", self.possible_agents)
         # If your agents never change throughout the episode, set
@@ -171,7 +174,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
 
             # Filter init.
             self.filter_fn.update({
-                agent: self.env_config["agents_config"][agent]["filter"]['filter_fn'](
+                str(agent): self.env_config["agents_config"][agent]["filter"]['filter_fn'](
                     agent,
                     self.env_config["agents_config"][agent]["filter"]["filter_fn_config"]
                 )})
@@ -179,7 +182,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
 
             # Reward init.
             self.reward_fn.update({
-                agent: self.env_config["agents_config"][agent]["reward"]['reward_fn'](
+                str(agent): self.env_config["agents_config"][agent]["reward"]['reward_fn'](
                     agent,
                     self.env_config["agents_config"][agent]["reward"]["reward_fn_config"]
                     )})
@@ -426,13 +429,13 @@ class MultiAgentEnvironment(MultiAgentEnv):
                 infos = self.infos_queue.get(timeout=timeout)
 
                 for agent in self.agents:
-                    if infos[agent].get("is_final_timestep", False):
+                    if infos[str(agent)].get("is_final_timestep", False):
                         self.terminateds = True
                         break
 
                 obs: Dict[str, Any] = {}
                 for agent in self.agents:
-                    obs[agent] = current_obs[agent]
+                    obs[str(agent)] = current_obs[str(agent)]
 
             except (Full, Empty):
                 # logger.info("Queue timeout, ending episode early.")
@@ -453,8 +456,8 @@ class MultiAgentEnvironment(MultiAgentEnv):
 
             reward_fn_instance = self.reward_fn.get(agent)
             if reward_fn_instance:
-                obs_to_reward = self.last_obs[agent]
-                next_obs_to_reward = obs[agent]
+                obs_to_reward = self.last_obs[str(agent)]
+                next_obs_to_reward = obs[str(agent)]
 
                 reward_dict[agent], reward_info[agent] = reward_fn_instance.get_reward(
                     obs_to_reward,
@@ -469,7 +472,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
                 reward_info[agent] = {}
 
             # Add reward_info to infos
-            infos[agent].update(reward_info[agent])
+            infos[str(agent)].update(reward_info[agent])
 
         # Upgrade last observation and infos dicts.
         self.last_obs = obs
