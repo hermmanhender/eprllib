@@ -102,7 +102,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
 
         assert len(self.possible_agents) > 0, f"Environment: At least one agent must be defined in the environment."
 
-        logger.info(f"Environment: Possible agents: {self.possible_agents}")
+        logger.info("Environment: Possible agents: %s", self.possible_agents)
         # If your agents never change throughout the episode, set
         # `self.agents` to the same list as `self.possible_agents`.
         self.agents = self.possible_agents
@@ -111,15 +111,25 @@ class MultiAgentEnvironment(MultiAgentEnv):
 
 
         # Episode function.
-        self.episode_fn: BaseEpisode = self.env_config['episode_fn'](self.env_config["episode_fn_config"])
-        logger.debug(f"Environment: Episode configuration: {self.episode_fn.get_episode_config(self.env_config)}")
+        self.episode_fn: BaseEpisode = self.env_config['episode_fn'](
+            self.env_config["episode_fn_config"]
+            )
+        logger.debug(
+            "Environment: Episode configuration: %s",
+            self.episode_fn.get_episode_config(self.env_config)
+            )
 
         # Connector funtion.
-        self.connector_fn: BaseConnector = self.env_config['connector_fn'](self.env_config["connector_fn_config"])
-        logger.debug(f"Environment: Connector configuration: {self.connector_fn.connector_fn_config}")
+        self.connector_fn: BaseConnector = self.env_config['connector_fn'](
+            self.env_config["connector_fn_config"]
+            )
+        logger.debug(
+            "Environment: Connector configuration: %s",
+            self.connector_fn.connector_fn_config
+            )
 
         # This allow to construct the default connector based on the env_config.
-        if type(self.connector_fn) == DefaultConnector:
+        if isinstance(self.connector_fn, DefaultConnector):
             self.connector_fn.env_config = self.env_config
 
         # Here the index for the observation space is applied.
@@ -135,16 +145,30 @@ class MultiAgentEnvironment(MultiAgentEnv):
         # asigning the configuration of the environment.
         for agent in self.possible_agents:
             # Action Mapper init.
-            self.action_mapper_fn.update({
-                agent: self.env_config["agents_config"][agent]["action_mapper"]['action_mapper_fn'](
-                    agent,
-                    self.env_config["agents_config"][agent]["action_mapper"]["action_mapper_config"]
-                )})
-            logger.info(f"Environment:The ActionMapper function for agent {agent} was initialized.")
-            self.action_mapper_fn[agent].actuator_names(env_config["agents_config"][agent]["action"]["actuators"]) # Asignation of actuator names to action mapper.
-            logger.info(f"Envitonment: The actuator names in ActionMapper function of agent {agent} were updated.")
-            action_space.update({agent: self.action_mapper_fn[agent].get_action_space_dim()}) # Asignation of environment action space.
-            logger.info(f"Environment: The action space of agent {agent} was assignated to the action space.")
+            self.action_mapper_fn[str(agent)] = self.env_config["agents_config"][
+                agent]["action_mapper"]['action_mapper_fn'](
+                agent,
+                self.env_config["agents_config"][agent]["action_mapper"]["action_mapper_config"]
+            )
+
+            logger.info("""
+                Environment:The ActionMapper function for agent %s was initialized.
+                """, agent)
+
+            self.action_mapper_fn[str(agent)].actuator_names(
+                self.env_config["agents_config"][agent]["action"]["actuators"]
+                ) # Asignation of actuator names to action mapper.
+
+            logger.info("""
+                        Envitonment: The actuator names in ActionMapper function of agent %s were updated.
+                        """, agent)
+
+            action_space.update({str(agent): self.action_mapper_fn[
+                str(agent)].get_action_space_dim()}) # Asignation of environment action space.
+
+            logger.info("""
+                        Environment: The action space of agent %s was assignated to the action space.
+                        """, agent)
 
             # Filter init.
             self.filter_fn.update({
@@ -152,7 +176,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
                     agent,
                     self.env_config["agents_config"][agent]["filter"]["filter_fn_config"]
                 )})
-            logger.info(f"Environment: The filter of agent {agent} was initialized.")
+            logger.info("Environment: The filter of agent %s was initialized.", agent)
 
             # Reward init.
             self.reward_fn.update({
@@ -162,16 +186,16 @@ class MultiAgentEnvironment(MultiAgentEnv):
                     )})
             self.reward_fn[agent].reset() # Reset the reward function.
             self.reward_fn[agent].set_initial_parameters(self.connector_fn.obs_indexed[agent])
-            logger.debug(f"Environment: Reward function for agent {agent} initialized.")
+            logger.debug("Environment: Reward function for agent %s initialized.", agent)
 
 
         # Build the action_space dictionary.
         self.action_space = spaces.Dict(action_space) # type: ignore
-        logger.debug(f"Environment: Action space: {self.action_space}")
+        logger.debug("Environment: Action space: %s", self.action_space)
 
         # asignation of environment observation space.
         self.observation_space = self.connector_fn.get_all_agents_obs_spaces_dict(self.agents) # type: ignore
-        logger.debug(f"Environment: Observation space: {self.observation_space}")
+        logger.debug("Environment: Observation space: %s", self.observation_space)
 
         # super init of the base class (after the previos definition to avoid errors with agents argument).
         super().__init__()
@@ -200,7 +224,9 @@ class MultiAgentEnvironment(MultiAgentEnv):
         self.output_path = self.env_config["output_path"]
         if self.output_path is None:
             self.output_path = tempfile.gettempdir()
-        logger.info(f"Environment: Output path for EnergyPlus simulation results: {self.output_path}")
+        logger.info("""
+                    Environment: Output path for EnergyPlus simulation results: %s
+                    """, self.output_path)
 
         # If epjson_path is a IDF file, transform it into a epJSON file.
         if env_config['epjson_path'].endswith(".idf"):
@@ -250,11 +276,14 @@ class MultiAgentEnvironment(MultiAgentEnv):
             try:
                 self.env_config = self.episode_fn.get_episode_config(self.env_config)
                 self.agents = self.episode_fn.get_episode_agents(self.possible_agents)
-                logger.debug(f"Environment: Episode configuration: {self.env_config}")
-            except (ValueError, FileNotFoundError):
-                raise ValueError("The episode configuration is not valid. Please check the episode configuration.")
 
-            # Update the rewards functions. The parameters of the reward function could be modify by the episode function, due that it's update here.
+                logger.debug("Environment: Episode configuration: %s", self.env_config)
+
+            except (ValueError, FileNotFoundError) as exc:
+                raise ValueError(
+                    """The episode configuration is not valid.
+                    Please check the episode configuration."""
+                ) from exc
             for agent in self.agents:
                 self.reward_fn.update({agent: self.env_config["agents_config"][agent]["reward"]['reward_fn'](
                     agent,
@@ -262,7 +291,8 @@ class MultiAgentEnvironment(MultiAgentEnv):
                     )})
                 self.reward_fn[agent].reset() # Reset the reward function.
                 self.reward_fn[agent].set_initial_parameters(self.connector_fn.obs_indexed[agent])
-                logger.debug(f"Environment: Reward function for agent {agent} initialized.")
+
+                logger.debug("Environment: Reward function for agent %s initialized.", agent)
 
             observation_config: Dict[str, Any] = {}
             actuator_config: Dict[str, Any] = {}
@@ -345,13 +375,17 @@ class MultiAgentEnvironment(MultiAgentEnv):
         else:
             if self.timestep % self.cut_episode_len == 0:
                 self.truncateds = True
-                logger.debug(f"Environment: Episode truncated after {self.cut_episode_len} timesteps.")
+                logger.debug("""
+                    Environment: Episode truncated after %s timesteps.
+                    """, self.cut_episode_len)
         # timeout is set to 10s to handle the time of calculation of EnergyPlus simulation.
         # timeout value can be increased if EnergyPlus timestep takes longer.
         timeout = self.env_config["timeout"]
 
         # check for simulation errors.
-        assert self.runner is not None, "EnergyPlus Runner is not initialized. Please call reset() first."
+        assert self.runner is not None, """
+            EnergyPlus Runner is not initialized. Please call reset() first.
+            """
         if self.runner.failed():
             self.terminateds = True
             logger.error("Environment: EnergyPlus failed with an error!")
@@ -363,15 +397,23 @@ class MultiAgentEnvironment(MultiAgentEnv):
             # we use the last observation as a observation for the timestep.
             obs = self.last_obs
             infos = self.last_infos
-            logger.info(f"Environment: Simulation completed after {self.timestep} timesteps.")
+            logger.info("""
+                Environment: Simulation completed after %s timesteps.
+                """, self.timestep)
 
         # if the simulation is not complete, enqueue action (received by EnergyPlus through 
         # dedicated callback) and then wait to get next observation.
         else:
             try:
-                assert isinstance(self.act_queue, Queue), "Action queue is not initialized. Please call reset() first."
-                assert isinstance(self.obs_queue, Queue), "Observation queue is not initialized. Please call reset() first."
-                assert isinstance(self.infos_queue, Queue), "Infos queue is not initialized. Please call reset() first."
+                assert isinstance(self.act_queue, Queue), """
+                Action queue is not initialized. Please call reset() first.
+                """
+                assert isinstance(self.obs_queue, Queue), """
+                Observation queue is not initialized. Please call reset() first.
+                """
+                assert isinstance(self.infos_queue, Queue), """
+                Infos queue is not initialized. Please call reset() first.
+                """
                 # Send the action to the EnergyPlus Runner flow.
                 self.act_queue.put(actions)
                 self.runner.act_event.set()
@@ -408,8 +450,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
         for agent in obs.keys():
             # The reward function instance can be None if not defined for an agent.
             # We use .get() for safer access and check for None.
-
-            assert type(agent) == str, f"Agent {agent} is not a string."
+            assert isinstance(agent, str), f"Agent {agent} is not a string."
 
             reward_fn_instance = self.reward_fn.get(agent)
             if reward_fn_instance:
@@ -482,6 +523,9 @@ class MultiAgentEnvironment(MultiAgentEnv):
     def get_episode_folder_path(self) -> str:
         episode_folder_path = self.runner.__getattribute__("episode_folder_path")
 
-        assert type(episode_folder_path) == str, f"SimpleAgentEnvironment: The attribute type for 'episode_folder_path' is not 'str' but '{type(episode_folder_path)}'."
+        assert isinstance(episode_folder_path, str), f"""
+            MultiAgentEnvironment: The attribute type for
+            'episode_folder_path' is not 'str' but '{type(episode_folder_path)}'.
+            """
 
         return episode_folder_path
