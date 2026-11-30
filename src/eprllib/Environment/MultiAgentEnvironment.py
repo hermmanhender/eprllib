@@ -346,13 +346,13 @@ class MultiAgentEnvironment(MultiAgentEnv):
     @override(MultiAgentEnv)
     def step(
         self,
-        actions: Dict[str, Any]
+        action_dict: Dict[str, Any]
     ) -> Tuple[Dict[str, Any], Dict[str, float], Dict[str, bool], Dict[str, bool], Dict[str, Any]]:
         """
         The core method where agents take actions, and the environment updates its state accordingly.
 
         Args:
-            actions (Dict[str, Any]): Actions taken by each agent.
+            action_dict (Dict[str, Any]): Actions taken by each agent.
 
         Returns:
             Tuple[Dict[str, Any], Dict[str, float], Dict[str, bool], Dict[str, bool], Dict[str, Any]]:
@@ -414,7 +414,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
                 Infos queue is not initialized. Please call reset() first.
                 """
                 # Send the action to the EnergyPlus Runner flow.
-                self.act_queue.put(actions)
+                self.act_queue.put(action_dict)
                 self.runner.act_event.set()
                 # Modify the quantity of agents in the environment for this timestep, if apply.
                 self.agents = self.runner.agents = self.episode_fn.get_timestep_agents(self.possible_agents)
@@ -458,7 +458,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
 
                 reward_dict[agent], reward_info[agent] = reward_fn_instance.get_reward(
                     obs_to_reward,
-                    actions.get(agent),
+                    action_dict.get(agent),
                     next_obs_to_reward,
                     self.terminateds,
                     self.truncateds
