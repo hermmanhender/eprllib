@@ -518,7 +518,13 @@ class MultiAgentEnvironment(MultiAgentEnv):
 
 
     def get_episode_folder_path(self) -> str:
-        episode_folder_path = self.runner.__getattribute__("episode_folder_path")
+        """
+        Returns the folder path for the current episode.
+        Ensures that the path is a string.
+        """
+        assert self.runner is not None, "MultiAgentEnvironment: Runner is not initialized."
+
+        episode_folder_path = self.runner.episode_folder_path
 
         assert isinstance(episode_folder_path, str), f"""
             MultiAgentEnvironment: The attribute type for
