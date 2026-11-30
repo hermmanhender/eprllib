@@ -472,6 +472,9 @@ class SingleAgentEnvironment(gym.Env): # type: ignore
         """
         episode_folder_path = self.runner.__getattribute__("episode_folder_path")
 
-        assert type(episode_folder_path) == str, f"SimpleAgentEnvironment: The attribute type for 'episode_folder_path' is not 'str' but '{type(episode_folder_path)}'."
+        assert isinstance(episode_folder_path, str), f"""
+            SimpleAgentEnvironment: The attribute type for
+            'episode_folder_path' is not 'str' but '{type(episode_folder_path)}'.
+            """
 
         return episode_folder_path
