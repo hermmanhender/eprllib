@@ -47,7 +47,8 @@ class MultiAgentEnvironment(MultiAgentEnv):
             Sets up a new episode of the environment. Increments the episode counter,
             initializes queues for communication, and starts an instance of the
             EnergyPlusRunner class.
-        step(actions: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, float], Dict[str, bool], Dict[str, bool], Dict[str, Any]]:
+        step(actions: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, float],
+        Dict[str, bool], Dict[str, bool], Dict[str, Any]]:
             The core method where agents take actions, and the environment updates
             its state accordingly. Processes the provided actions, communicates with
             the EnergyPlus simulation, retrieves observations and information,
@@ -67,7 +68,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
     action_mapper_fn: Dict[str, BaseActionMapper]
     filter_fn: Dict[str, BaseFilter]
     action_space: spaces.Dict
-    observation_space: spaces.Dict
+    observation_space: spaces.Space[Any] | None
     runner: Optional[EnvironmentRunner] = None
     obs_queue: Optional[Queue[Dict[str, Any]]] = None
     act_queue: Optional[Queue[Any]] = None
@@ -94,6 +95,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
         self.env_config = env_config
 
         self.ep_version = self.env_config.get("ep_version", EP_VERSION)
+        self.worker_index: int = self.env_config.get("worker_index", 0)
 
         # === AGENTS === #
         # Define all agent IDs that might even show up in your episodes.
@@ -186,8 +188,11 @@ class MultiAgentEnvironment(MultiAgentEnv):
                     agent,
                     self.env_config["agents_config"][agent]["reward"]["reward_fn_config"]
                     )})
-            self.reward_fn[agent].reset() # Reset the reward function.
-            self.reward_fn[agent].set_initial_parameters(self.connector_fn.obs_indexed[agent])
+            self.reward_fn[str(agent)].reset() # Reset the reward function.
+            self.reward_fn[str(agent)].set_initial_parameters(
+                self.connector_fn.obs_indexed[str(agent)]
+                )
+
             logger.debug("Environment: Reward function for agent %s initialized.", agent)
 
 
@@ -196,10 +201,13 @@ class MultiAgentEnvironment(MultiAgentEnv):
         logger.debug("Environment: Action space: %s", self.action_space)
 
         # asignation of environment observation space.
-        self.observation_space = self.connector_fn.get_all_agents_obs_spaces_dict(self.agents) # type: ignore
+        self.observation_space = self.connector_fn.get_all_agents_obs_spaces_dict(
+            self.agents
+            ) # type: ignore
         logger.debug("Environment: Observation space: %s", self.observation_space)
 
-        # super init of the base class (after the previos definition to avoid errors with agents argument).
+        # super init of the base class (after the previos definition to avoid
+        # errors with agents argument).
         super().__init__()
 
         # EnergyPlusRunner class and queues for communication between MDP and EnergyPlus.
@@ -232,7 +240,10 @@ class MultiAgentEnvironment(MultiAgentEnv):
 
         # If epjson_path is a IDF file, transform it into a epJSON file.
         if env_config['epjson_path'].endswith(".idf"):
-            print("WARNING: Consider using epJSON files for full compatibility with the Episodes API.")
+            print("""
+                  WARNING: Consider using epJSON files for full
+                  compatibility with the Episodes API.
+                  """)
 
         # Boolean to decide when the horizon is finete or infinite. With
         # infinit horizon, "terminateds" is allways false and "truncateds" is used.
@@ -286,8 +297,12 @@ class MultiAgentEnvironment(MultiAgentEnv):
                     """The episode configuration is not valid.
                     Please check the episode configuration."""
                 ) from exc
+
+            # Update the rewards functions. The parameters of the reward function
+            # could be modify by the episode function, due that it's update here.
             for agent in self.agents:
-                self.reward_fn.update({agent: self.env_config["agents_config"][agent]["reward"]['reward_fn'](
+                self.reward_fn.update(
+                    {agent: self.env_config["agents_config"][agent]["reward"]['reward_fn'](
                     agent,
                     self.env_config["agents_config"][agent]["reward"]["reward_fn_config"]
                     )})
@@ -299,7 +314,9 @@ class MultiAgentEnvironment(MultiAgentEnv):
             observation_config: Dict[str, Any] = {}
             actuator_config: Dict[str, Any] = {}
             for agent in self.agents:
-                observation_config.update({agent: self.env_config["agents_config"][agent]["observation"]})
+                observation_config.update({
+                    agent: self.env_config["agents_config"][agent]["observation"]
+                    })
                 actuator_config.update({agent: self.env_config["agents_config"][agent]["action"]})
 
             generals_config: Dict[str, Any] = {
@@ -326,7 +343,9 @@ class MultiAgentEnvironment(MultiAgentEnv):
                 observation_config = observation_config,
                 generals_config = generals_config,
                 actuator_config = actuator_config,
-                ep_worker_path = self.env_config.get("ep_workers_paths", {}).get(self.worker_index, None),
+                ep_worker_path = self.env_config.get(
+                    "ep_workers_paths", {}
+                    ).get(self.worker_index, None),
                 ep_version = self.ep_version
             )
             # Divide the thread in two in this point.
@@ -352,20 +371,24 @@ class MultiAgentEnvironment(MultiAgentEnv):
         action_dict: Dict[str, Any]
     ) -> Tuple[Dict[str, Any], Dict[str, float], Dict[str, bool], Dict[str, bool], Dict[str, Any]]:
         """
-        The core method where agents take actions, and the environment updates its state accordingly.
+        The core method where agents take actions, and the environment
+        updates its state accordingly.
 
         Args:
             action_dict (Dict[str, Any]): Actions taken by each agent.
 
         Returns:
-            Tuple[Dict[str, Any], Dict[str, float], Dict[str, bool], Dict[str, bool], Dict[str, Any]]:
-                Observations, rewards, done flags, truncated flags, and additional info for each agent.
+            Tuple[Dict[str, Any], Dict[str, float], Dict[str, bool],
+            Dict[str, bool], Dict[str, Any]]:
+                Observations, rewards, done flags, truncated flags, and
+                additional info for each agent.
         """
         # increment the timestep in 1.
         self.timestep += 1
 
         # ===CONTROLS=== #
-        # terminated variable is used to determine the end of a episode. Is stablished as False until the
+        # terminated variable is used to determine the end of a episode.
+        # Is stablished as False until the
         # environment present a terminal state.
         terminated: Dict[str, bool] = {}
         truncated: Dict[str, bool] = {}
@@ -403,7 +426,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
                 Environment: Simulation completed after %s timesteps.
                 """, self.timestep)
 
-        # if the simulation is not complete, enqueue action (received by EnergyPlus through 
+        # if the simulation is not complete, enqueue action (received by EnergyPlus through
         # dedicated callback) and then wait to get next observation.
         else:
             try:
@@ -420,7 +443,11 @@ class MultiAgentEnvironment(MultiAgentEnv):
                 self.act_queue.put(action_dict)
                 self.runner.act_event.set()
                 # Modify the quantity of agents in the environment for this timestep, if apply.
-                self.agents = self.runner.agents = self.episode_fn.get_timestep_agents(self.possible_agents)
+                active_agents = self.episode_fn.get_timestep_agents(
+                    self.possible_agents
+                )
+                self.agents = active_agents  # type: ignore[reportIncompatibleVariableOverride]
+                self.runner.agents = active_agents
 
                 # Get the return observation and infos after the action is applied.
                 self.runner.obs_event.wait(timeout=timeout)
