@@ -501,7 +501,7 @@ class MultiAgentEnvironment(MultiAgentEnv):
             self.runner.stop()
 
     @override(MultiAgentEnv)
-    def render(self, mode:str="human"):
+    def render(self, mode: str = "human") -> None:
         """
         Placeholder method for rendering functionality.
         """
