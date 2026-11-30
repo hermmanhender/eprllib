@@ -2,23 +2,23 @@ name: Versioned Documentation
 
 on:
   release:
-    types: [published]  # Se ejecuta automáticamente al publicar un Release
-  workflow_dispatch:    # Útil si quieres actualizar la rama 'latest' manualmente
+    types: [published] # Se ejecuta automáticamente al publicar un Release
+  workflow_dispatch: # Útil si quieres actualizar la rama 'latest' manualmente
 
 permissions:
-  contents: write       # Necesario para que el bot pueda escribir en la rama 'docs'
+  contents: write # Necesario para que el bot pueda escribir en la rama 'docs'
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-          
+          python-version: "3.14"
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -32,7 +32,7 @@ jobs:
       # 1. Despliega la carpeta de la versión (ej. v1.0.0)
       - name: Deploy Version (Tag)
         # Este paso solo se ejecuta si la acción fue lanzada por un Release
-        if: github.event_name == 'release' 
+        if: github.event_name == 'release'
         uses: JamesIves/github-pages-deploy-action@v4
         with:
           folder: docs/_build/html
@@ -55,7 +55,7 @@ jobs:
           mkdir -p redirect_page
           echo '<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0; url=./latest/index.html" /></head><body></body></html>' > redirect_page/index.html
           touch redirect_page/.nojekyll
-          
+
       - name: Deploy Root Redirect
         uses: JamesIves/github-pages-deploy-action@v4
         with:
