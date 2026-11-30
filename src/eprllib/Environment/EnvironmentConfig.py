@@ -76,31 +76,41 @@ class EnvironmentConfig:
             logger.error(f"EnvironmentConfig: Error building EnvironmentConfig: {e}")
             raise ValueError("Failed to build EnvironmentConfig. Please check the configuration settings.") from e
 
-    def from_dict(cls, config_dict: Dict[str, Any]) -> "EnvironmentConfig": # type: ignore
+    @classmethod
+    def from_dict(cls, config_dict: Dict[str, Any]) -> "EnvironmentConfig":
         """Creates an EnvironmentConfig from a legacy python config dict.
 
         Args:
-            config_dict: The legacy formatted python config dict for some algorithm.
+            config_dict: The legacy formatted python config dict, such as the one
+            returned by `to_dict`.
 
         Returns:
             A new EnvironmentConfig object that matches the given python config dict.
+
+        Unknown keys are retained as custom settings and logged as warnings.
         """
-        pass
+        return cls().update_from_dict(config_dict)
 
     def update_from_dict(
         self,
-        config_dict: Dict[str, Any],#: PartialAlgorithmConfigDict,
-    ) -> "EnvironmentConfig": # type: ignore
+        config_dict: Dict[str, Any],
+    ) -> "EnvironmentConfig":
         """Modifies this EnvironmentConfig via the provided python config dict.
 
         Args:
-            config_dict: The dict to use for updating this EnvironmentConfig.
+            config_dict: The dict to use for updating this EnvironmentConfig. Only the
+            keys present in the dict are modified.
 
         Returns:
             This updated EnvironmentConfig object.
+
+        Unknown keys are retained as custom settings and logged as warnings.
         """
-        # TODO: Implement this method to update the EnvironmentConfig from a dict.
-        pass
+        for key, value in config_dict.items():
+            if key not in vars(self):
+                logger.warning("EnvironmentConfig: Adding custom configuration key: %s", key)
+            setattr(self, key, value)
+        return self
 
     def _build(self) -> Dict[str, Any]:
         """
