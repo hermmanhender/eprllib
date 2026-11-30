@@ -6,10 +6,10 @@ This script define the environment of EnergyPlus implemented in RLlib. To works
 need to define the EnergyPlus Runner.
 """
 import tempfile
-from gymnasium import spaces
-from ray.rllib.env.multi_agent_env import MultiAgentEnv
 from queue import Empty, Full, Queue
 from typing import Any, Dict, Optional, Tuple, List
+from gymnasium import spaces
+from ray.rllib.env.multi_agent_env import MultiAgentEnv
 
 from .EnvironmentConfig import EnvironmentConfig
 from .EnvironmentRunner import EnvironmentRunner
