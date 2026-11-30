@@ -1,3 +1,4 @@
+import os
 from queue import Queue
 from unittest.mock import MagicMock
 
@@ -45,11 +46,15 @@ def test_internal_actuators():
         build_internal_actuators(["a"], {"a": {"user_occupation_function": True}})
 
 
-def test_make_eplus_args_and_flush():
-    gc = {"evaluation": True, "output_path": "out", "epw_path": "w.epw", "epjson_path": "m.epJSON", "csv": True}
+@pytest.mark.parametrize(
+    ("evaluation", "csv", "prefix"),
+    [(True, True, "evaluation-episode"), (False, False, "episode")],
+)
+def test_make_eplus_args_and_flush(evaluation, csv, prefix):
+    gc = {"evaluation": evaluation, "output_path": "out", "epw_path": "w.epw", "epjson_path": "m.epJSON", "csv": csv}
     args, folder = make_eplus_args(gc, 3, 1.5)
-    assert args[0] == "-r" and args[-1] == "m.epJSON" and folder in args
-    assert folder.startswith("out/evaluation-episode-00000003-")
+    assert folder == f"out/{prefix}-00000003-{os.getpid():05}-1.5"
+    assert args == (["-r"] if csv else []) + ["-w", "w.epw", "-d", folder, "m.epJSON"]
     q = Queue()
     q.put(1)
     flush_queues(q)

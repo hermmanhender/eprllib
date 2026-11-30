@@ -14,9 +14,9 @@ def make_eplus_args(
         Tuple[List[str | bytes], str]: The arguments and the episode output folder path.
     """
     prefix = "evaluation-episode" if generals_config['evaluation'] else "episode"
-    episode_folder_path = f"""
-    {generals_config['output_path']}/{prefix}-{episode:08}-{os.getpid():05}-{unique_id}
-    """
+    episode_folder_path = (
+        f"{generals_config['output_path']}/{prefix}-{episode:08}-{os.getpid():05}-{unique_id}"
+    )
     eplus_args: List[str | bytes] = ["-r"] if generals_config.get("csv", False) else []
     eplus_args += [
         "-w", generals_config["epw_path"],
