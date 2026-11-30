@@ -5,8 +5,9 @@ Environment Configuration
 This module contains the class and methods used to configure the environment.
 """
 from __future__ import annotations
+import sys
 from typing import Optional, Dict, Any, Type
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
 
 from ..Agents.AgentSpec import AgentSpec
 from ..Episodes.BaseEpisode import BaseEpisode
@@ -39,7 +40,8 @@ class EnvironmentConfig:
 
     def __init__(self):
         """
-        This is the main object that is used to relate the EnergyPlus model and the RLlib policy training execution.
+        This is the main object that is used to relate the
+        EnergyPlus model and the RLlib policy training execution.
         """
         # General configuration
         self.epjson_path: Optional[str] = None
@@ -73,8 +75,10 @@ class EnvironmentConfig:
         try:
             return self._build()
         except Exception as e:
-            logger.error(f"EnvironmentConfig: Error building EnvironmentConfig: {e}")
-            raise ValueError("Failed to build EnvironmentConfig. Please check the configuration settings.") from e
+            logger.error("EnvironmentConfig: Error building EnvironmentConfig: %s", e)
+            raise ValueError(
+                "Failed to build EnvironmentConfig. Please check the configuration settings."
+                ) from e
 
     @classmethod
     def from_dict(cls, config_dict: Dict[str, Any]) -> "EnvironmentConfig":
@@ -114,32 +118,56 @@ class EnvironmentConfig:
 
     def _build(self) -> Dict[str, Any]:
         """
-        Convert an EnvConfig object into a dict before to be used in the env_config parameter of RLlib environment config.
-        Also this method chek that all the variables are well defined and add some constant parameters to use after in
+        Convert an EnvConfig object into a dict before to be used in
+        the env_config parameter of RLlib environment config.
+        Also this method chek that all the variables are well defined
+        and add some constant parameters to use after in
         the program (like agents unique ID).
         """
         logger.info("EnvironmentConfig: Building the environment configuration...")
         # === GENERALS === #
         # epjson_path
         if self.epjson_path is None:
-            logger.warning("EnvironmentConfig: The epjson_path is not defined. Is spected to be defined in the Episode class used. If don't, an error will be raised in the future.")
-            pass
+            logger.warning(
+                """
+                EnvironmentConfig: The epjson_path is not defined. Is
+                expected to be defined in the Episode class used. If don't,
+                an error will be raised in the future.
+                """
+                )
+
         elif self.epjson_path.endswith(".epJSON"):
             pass
+
         elif self.epjson_path.endswith(".idf"):
-            logger.info("EnvironmentConfig: The epjson_path is an IDF file. Consider converting to epJSON.")
-            pass
+            logger.info(
+                """
+                EnvironmentConfig: The epjson_path is an IDF file. Consider
+                converting to epJSON.
+                """
+                )
+
         else:
-            msg = "EnvironmentConfig: The epjson_path is not a string. Consider converting to epJSON."
+            msg = """
+                EnvironmentConfig: The epjson_path is not a string. Consider
+                converting to epJSON.
+                """
             logger.warning(msg)
             raise ValueError(msg)
 
         # epw_path
         if self.epw_path is None:
-            logger.warning("EnvironmentConfig: The epw_path is not defined. Is spected to be defined in the Episode class used. If don't, an error will be raised in the future.")
-            pass
+            logger.warning(
+                """
+                EnvironmentConfig: The epw_path is not defined. Is
+                expected to be defined in the Episode class used. If
+                don't, an error will be raised in the future.
+                """
+                )
+
         elif self.epw_path.endswith(".epw"):
             pass
+
         else:
             msg = "EnvironmentConfig: The epw_path is not a string. Consider converting to epw."
             logger.warning(msg)
@@ -147,12 +175,21 @@ class EnvironmentConfig:
 
         # output_path
         if self.output_path is None:
-            self.output_path = TemporaryDirectory("eprllib_output").name
-            logger.warning(f"EnvironmentConfig: The output_path is not defined. {self.output_path} will be used.")
+            self.output_path = mkdtemp(prefix="eprllib_output")
+            logger.warning(
+                """
+                EnvironmentConfig: The output_path is not
+                defined. %s will be used.
+                """,
+                self.output_path
+                )
 
         # === AGENTS === #
         if self.agents_config is None:
-            msg = "EnvironmentConfig: The agents_config is not defined. At least one agent must be defined."
+            msg = """
+                EnvironmentConfig: The agents_config is not defined. At
+                least one agent must be defined.
+                """
             logger.error(msg)
             raise ValueError(msg)
 
@@ -175,7 +212,10 @@ class EnvironmentConfig:
 
         # === EPISODES === #
         if self.episode_fn is None:
-            msg = "EnvironmentConfig: The episode function is not defined. The default episode function will be used."
+            msg = """
+                EnvironmentConfig: The episode function is not
+                defined. The default episode function will be used.
+                """
             logger.info(msg)
             self.episode_fn = DefaultEpisode
             self.episode_fn_config = {}
@@ -185,8 +225,8 @@ class EnvironmentConfig:
         try:
             original_ep_path = EP_API_add_path(self.ep_version)
         except RuntimeError as e:
-            logger.error(f"EnvironmentConfig: Failed to add EnergyPlus API path: {e}")
-            exit(1)
+            logger.error("EnvironmentConfig: Failed to add EnergyPlus API path: %s", e)
+            sys.exit(1)
 
         self.ep_workers_paths = parallel_energyplus_setup(original_ep_path)
 
@@ -211,7 +251,8 @@ class EnvironmentConfig:
             epjson_path (str): The path to the EnergyPlus model in the format of epJSON file.
             epw_path (str): The path to the weather file in the format of epw file.
             output_path (str): The path to the output directory.
-            ep_terminal_output (Optional[bool]): Flag to enable or disable terminal output from EnergyPlus.
+            ep_terminal_output (Optional[bool]): Flag to enable or disable
+            terminal output from EnergyPlus.
             timeout (Optional[float | int]): Timeout for the simulation.
             evaluation (bool): Flag to indicate if the environment is in evaluation mode.
             finite_horizon (bool): Flag to indicate if the environment should use a finite horizon.
@@ -234,7 +275,8 @@ class EnvironmentConfig:
 
         Args:
             agents_config (Dict[str,Dict[str,Any]]): This dictionary contain the names of the agents
-            involved in the environment. The mandatory components of the agent are: ep_actuator_config,
+            involved in the environment. The mandatory components of the
+            agent are: ep_actuator_config,
             thermal_zone, thermal_zone_indicator, actuator_type, agent_indicator.
 
         """
@@ -243,43 +285,57 @@ class EnvironmentConfig:
     def connector(
         self,
         connector_fn: Type[BaseConnector] = BaseConnector,
-        connector_fn_config: Dict[str, Any] = {},
+        connector_fn_config: Optional[Dict[str, Any]] = None,
         ) -> None:
         """
         This method is used to modify the agents connector configuration of the environment.
 
         Args:
-            connector_fn (BaseConnector): This method is used to define the interaction between the agents and the
+            connector_fn (BaseConnector): This method is used to define the
+            interaction between the agents and the
             environment. By default, the independent learning is used.
 
             connector_fn_config (Dict): NotDescribed
 
         """
         self.connector_fn = connector_fn
+
+        if connector_fn_config is None:
+            connector_fn_config = {}
+
         self.connector_fn_config = connector_fn_config
 
     def episodes(
         self,
         episode_fn: Optional[Type[BaseEpisode]] = None,
-        episode_fn_config: Dict[str,Any] = {},
+        episode_fn_config: Optional[Dict[str,Any]] = None,
         cut_episode_len: int = 0,
         ) -> None:
         """
         This method configure episode functions to improve the use of eprllib.
 
         Args:
-            episode_fn (): This method define the properties of the episode, taking the env_config dict and returning it
+            episode_fn (Type[BaseEpisode]): This method define the properties
+            of the episode, taking the env_config dict and returning it
             with modifications.
 
             episode_fn_config (Dict): NotDescribed
 
-            cut_episode_len (int): Sometimes is useful to cut the simulation RunPeriod into diferent episodes. By default,
-            an episode is a entire RunPeriod EnergyPlus simulation. If you set the 'cut_episode_len' in 1 (day) you will
-            truncate the, for example, annual simulation into 365 episodes. If ypu set to 0, no cut will be apply.
+            cut_episode_len (int): Sometimes is useful to cut the simulation
+            RunPeriod into diferent episodes. By default,
+            an episode is a entire RunPeriod EnergyPlus simulation. If you
+            set the 'cut_episode_len' in 1 (day) you will
+            truncate the, for example, annual simulation into 365 episodes.
+            If you set to 0, no cut will be applied.
         """
         self.episode_fn = episode_fn
-        self.episode_fn_config = episode_fn_config
         self.cut_episode_len = cut_episode_len
+
+        if episode_fn_config is None:
+            episode_fn_config = {}
+
+        self.episode_fn_config = episode_fn_config
+
 
     def __getitem__(self, key: str):
         return getattr(self, key)
