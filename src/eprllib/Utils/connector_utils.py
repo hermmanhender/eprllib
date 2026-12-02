@@ -194,12 +194,13 @@ def set_user_occupation_forecast_in_obs(
     :rtype: Tuple[Dict[str, int], int]
     """
     if env_config["agents_config"][agent]["observation"]['user_occupation_forecast']:
-        for hour in range(1,env_config["agents_config"][agent]["observation"]['occupation_prediction_hours']+1):
-            obs_indexed.update({observation_utils.get_user_occupation_forecast_name(
-                agent,
-                hour
-            ): obs_space_len})
-            obs_space_len += 1
+        cfg = env_config["agents_config"][agent]["observation"]
+        for hour in range(cfg['occupation_prediction_hours'] + 1):
+            for timestep in range(1, cfg.get('occupation_time_steps_in_hour', 6) + 1):
+                obs_indexed[observation_utils.get_user_occupation_forecast_name(
+                    agent, hour, timestep
+                )] = obs_space_len
+                obs_space_len += 1
     assert obs_space_len == len(obs_indexed), f"The observation space length is not equal to the length of the observation indexed dictionary. {obs_space_len} != {len(obs_indexed)}"
     return obs_indexed, obs_space_len
 

@@ -30,6 +30,34 @@ pip install eprllib
 3. Configure RLlib algorithm to train the policy.
 4. Execute the training using RLlib or Tune.
 
+### Occupancy forecasts
+
+When `user_occupation_forecast` is enabled, forecast names have the form
+`<agent>: User Occupation Forecast: +<relative hour>h<timestep>`. Relative
+hour 0 is the current clock hour; timesteps are one-based. The observation
+contains complete rows from hour 0 through `occupation_prediction_hours`,
+inclusive. Thus it has a fixed shape and includes every future slot in the
+requested horizon, as well as already elapsed slots in hour 0 and extra slots
+in the last row. In particular, `+0h1` and `+24h1` are different observations.
+This replaces the previous wrapped hour names and changes the observation
+shape. At startup, the current slot is applied; after a timestep is reported,
+the next slot is applied.
+
+Set `occupation_time_steps_in_hour` on `ObservationSpec` to match the model's
+zone timestep count (default 6; the bundled profiles have six slots per hour).
+The runner rejects mismatches. To forecast holidays, provide
+`occupation_holidays` as a list of ISO dates, for example
+`["2026-12-25", "2027-01-01"]`. The current date uses EnergyPlus's holiday
+index; future dates not in the list are assumed to be non-holidays, including
+for occupancy prepared across midnight. At the begin callback the actual
+EnergyPlus holiday index corrects an incorrect assumption for the applied
+occupancy. Without a complete future calendar, forecasts may differ from actual
+holiday schedules.
+
+`confidence_level=1.0` alone does not make future predictions deterministic:
+the default positive `lambdaa` decays confidence toward 0.5. Set `lambdaa=0`
+as well for a deterministic forecast, subject to the holiday limitation above.
+
 ## Contribution
 
 Contributions are welcome! If you wish to improve this project or add new features, feel free to submit a pull request.
