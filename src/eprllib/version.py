@@ -3,7 +3,7 @@ Version Management
 =====================
 """
 
-__version__ = "1.8.0"
+__version__ = "1.8.01"
 
 EP_VERSION = "24-2-0"
 
