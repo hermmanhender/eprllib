@@ -49,8 +49,10 @@ The runner rejects mismatches. To forecast holidays, provide
 `occupation_holidays` as a list of ISO dates, for example
 `["2026-12-25", "2027-01-01"]`. The current date uses EnergyPlus's holiday
 index; future dates not in the list are assumed to be non-holidays, including
-for occupancy prepared across midnight. Without a complete future calendar,
-forecasts may differ from actual holiday schedules.
+for occupancy prepared across midnight. At the begin callback the actual
+EnergyPlus holiday index corrects an incorrect assumption for the applied
+occupancy. Without a complete future calendar, forecasts may differ from actual
+holiday schedules.
 
 `confidence_level=1.0` alone does not make future predictions deterministic:
 the default positive `lambdaa` decays confidence toward 0.5. Set `lambdaa=0`

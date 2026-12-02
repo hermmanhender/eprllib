@@ -352,7 +352,11 @@ class MultiAgentEnvironment(MultiAgentEnv):
             self.runner.start()
             # Wait untill an observation and an infos are made, and get the values.
             self.runner.obs_event.wait()
+            if self.runner.callback_error is not None:
+                raise self.runner.callback_error
             self.last_obs = self.obs_queue.get()
+            if self.runner.callback_error is not None:
+                raise self.runner.callback_error
             self.runner.infos_event.wait()
             self.last_infos = self.infos_queue.get()
             # END OF THE LOOP
@@ -411,6 +415,8 @@ class MultiAgentEnvironment(MultiAgentEnv):
         assert self.runner is not None, """
             EnergyPlus Runner is not initialized. Please call reset() first.
             """
+        if self.runner.callback_error is not None:
+            raise self.runner.callback_error
         if self.runner.failed():
             self.terminateds = True
             logger.error("Environment: EnergyPlus failed with an error!")
@@ -451,7 +457,11 @@ class MultiAgentEnvironment(MultiAgentEnv):
 
                 # Get the return observation and infos after the action is applied.
                 self.runner.obs_event.wait(timeout=timeout)
+                if self.runner.callback_error is not None:
+                    raise self.runner.callback_error
                 current_obs = self.obs_queue.get(timeout=timeout)
+                if self.runner.callback_error is not None:
+                    raise self.runner.callback_error
                 self.runner.infos_event.wait(timeout=timeout)
                 infos = self.infos_queue.get(timeout=timeout)
 

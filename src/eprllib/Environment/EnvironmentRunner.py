@@ -13,6 +13,7 @@ import os
 import threading
 import time
 import json
+from datetime import date, timedelta
 from importlib import import_module
 from queue import Queue
 from ctypes import c_void_p
@@ -32,7 +33,9 @@ from .runner.variable_definitions import (
 )
 from .runner.handles import init_handles as init_ep_handles
 from .runner.collect_obs import collect_agent_states, is_last_timestep
+from .runner.observations import OccupancyTimestepMismatch
 from .runner.actions import apply_agent_actions, apply_internal_actuators
+from ..Utils.env_utils import calculate_occupancy
 from .runner.utils import make_eplus_args, flush_queues
 
 
@@ -145,6 +148,8 @@ class EnvironmentRunner:
         self.unique_id = time.time()
         self.is_last_timestep: bool = False
         self.occupancy_next_timestep: float = 0.
+        self.occupancy_next_holiday: Optional[bool] = None
+        self.callback_error: Optional[Exception] = None
         self.num_time_steps_in_hour: int = 0
         self.energyplus_exec_thread_timeout: int = 10
         self.episode_folder_path: str = ""
@@ -279,16 +284,34 @@ class EnvironmentRunner:
         # Agents observe: site state, thermal zone state (only the one that it belong),
         # specific object variables and meters, and others parameters assigned as True
         # in the env_config.observation object.
-        agent_states, occupancy = collect_agent_states(
-            self.api.exchange,
-            state_argument,
-            self.agents,
-            self.observation_config,
-            self.agent_variables_and_handles,
-            self.first_observation,
-        )
+        try:
+            agent_states, occupancy = collect_agent_states(
+                self.api.exchange,
+                state_argument,
+                self.agents,
+                self.observation_config,
+                self.agent_variables_and_handles,
+                self.first_observation,
+            )
+        except OccupancyTimestepMismatch as error:
+            self.callback_error = error
+            self.simulation_complete = True
+            self.api.runtime.stop_simulation(state_argument)
+            self.obs_queue.put(None)
+            self.obs_event.set()
+            return
         if occupancy is not None:
             self.occupancy_next_timestep = occupancy
+            exchange = self.api.exchange
+            self.occupancy_next_holiday = exchange.holiday_index(state_argument) > 0
+            if (not self.first_observation and exchange.hour(state_argument) == 23
+                    and exchange.zone_time_step_number(state_argument) == exchange.num_time_steps_in_hour(state_argument)):
+                next_date = date(exchange.year(state_argument), exchange.month(state_argument),
+                                 exchange.day_of_month(state_argument)) + timedelta(days=1)
+                for agent in self.agents:
+                    cfg = self.observation_config[agent]
+                    if cfg['user_occupation_function']:
+                        self.occupancy_next_holiday = next_date.isoformat() in (cfg.get('occupation_holidays') or ())
 
         dict_agents_obs: Dict[str, Any] = {
             agent: self.filter_fn[agent].get_filtered_obs(agent_states[agent])
@@ -381,6 +404,8 @@ class EnvironmentRunner:
         if self.first_observation:
             self.num_time_steps_in_hour = self.api.exchange.num_time_steps_in_hour(state_argument)
             self._collect_first_obs(state_argument)
+            if self.simulation_complete:
+                return
 
         # Wait for an action.
         event_flag = self.act_event.wait(self.generals_config["timeout"])
@@ -396,6 +421,17 @@ class EnvironmentRunner:
             self.action_mapper,
             self.agent_variables_and_handles,
         )
+        exchange = self.api.exchange
+        if self.occupancy_next_holiday is not None and self.occupancy_next_holiday != (exchange.holiday_index(state_argument) > 0):
+            for agent in self.agents:
+                cfg = self.observation_config[agent]
+                if cfg['user_occupation_function']:
+                    self.occupancy_next_timestep = calculate_occupancy(
+                        exchange.zone_time_step_number(state_argument), exchange.hour(state_argument),
+                        exchange.day_of_month(state_argument), exchange.month(state_argument),
+                        exchange.year(state_argument), exchange.holiday_index(state_argument) > 0,
+                        cfg['user_type'], cfg['zone_type'], cfg['confidence_level'],
+                    )
         apply_internal_actuators(
             self.api.exchange,
             state_argument,

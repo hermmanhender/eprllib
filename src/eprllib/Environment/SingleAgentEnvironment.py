@@ -301,7 +301,11 @@ class SingleAgentEnvironment(gym.Env): # type: ignore
             self.runner.start()
             # Wait untill an observation and an infos are made, and get the values.
             self.runner.obs_event.wait()
+            if self.runner.callback_error is not None:
+                raise self.runner.callback_error
             self.last_obs = self.obs_queue.get()
+            if self.runner.callback_error is not None:
+                raise self.runner.callback_error
             self.runner.infos_event.wait()
             self.last_infos = self.infos_queue.get()
             # END OF THE LOOP
@@ -356,6 +360,8 @@ class SingleAgentEnvironment(gym.Env): # type: ignore
 
         # check for simulation errors.
         assert self.runner is not None, "EnergyPlus Runner is not initialized. Please call reset() first."
+        if self.runner.callback_error is not None:
+            raise self.runner.callback_error
         if self.runner.failed():
             self.terminateds = True
             logger.error("SingleAgentEnvironment: EnergyPlus failed with an error!")
@@ -384,7 +390,11 @@ class SingleAgentEnvironment(gym.Env): # type: ignore
 
                 # Get the return observation and infos after the action is applied.
                 self.runner.obs_event.wait(timeout=timeout)
+                if self.runner.callback_error is not None:
+                    raise self.runner.callback_error
                 current_obs = self.obs_queue.get(timeout=timeout)
+                if self.runner.callback_error is not None:
+                    raise self.runner.callback_error
                 self.runner.infos_event.wait(timeout=timeout)
                 infos = self.infos_queue.get(timeout=timeout)
 

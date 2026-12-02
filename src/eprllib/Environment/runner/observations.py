@@ -24,6 +24,10 @@ _SIMPLE_PARAMETERS: List[str] = [
 ]
 
 
+class OccupancyTimestepMismatch(ValueError):
+    """The configured occupancy forecast shape disagrees with EnergyPlus."""
+
+
 def get_simulation_parameters_values(
     exchange: Any, state: Any, agent: str, observation_config: Dict[str, Any]
     ) -> Dict[str, Any]:
@@ -119,7 +123,7 @@ def get_user_occupation_forecast(
 
     num_ts = exchange.num_time_steps_in_hour(state)
     if num_ts != cfg.get('occupation_time_steps_in_hour', 6):
-        raise ValueError("occupation_time_steps_in_hour must match the EnergyPlus zone timestep count")
+        raise OccupancyTimestepMismatch("occupation_time_steps_in_hour must match the EnergyPlus zone timestep count")
     current_time = datetime(
         exchange.year(state), exchange.month(state), exchange.day_of_month(state),
         exchange.hour(state),

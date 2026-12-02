@@ -121,6 +121,8 @@ def test_first_and_subsequent_callbacks_apply_observed_slot():
     runner._init_callback = lambda state: True
     runner.simulation_complete = False
     runner.first_observation = True
+    runner.occupancy_next_holiday = None
+    runner.callback_error = None
     runner.agents = ["HVAC"]
     runner.observation_config = config()
     runner.agent_variables_and_handles = {
@@ -156,3 +158,60 @@ def test_first_and_subsequent_callbacks_apply_observed_slot():
     runner.act_queue.put({})
     runner._send_actions(None)
     assert ex.set_actuator_value.call_args.kwargs["actuator_value"] == observed[get_user_occupation_forecast_name("HVAC", 1, 1)] == 1
+
+
+def test_actual_holiday_corrects_midnight_assumption(monkeypatch):
+    profile = OCCUPATION_PROFILES["Office schedule 1"]["zone_daytime"]
+    monkeypatch.setitem(profile["weekends"], 0, [0] * 6)
+    monkeypatch.setitem(profile["weekdays"], 0, [1] * 6)
+    ex, _ = clock(datetime(2026, 12, 7, 0), 1, holiday=True)
+    ex.set_actuator_value = MagicMock()
+    runner = EnvironmentRunner.__new__(EnvironmentRunner)
+    runner.api = SimpleNamespace(exchange=ex)
+    runner._init_callback = lambda state: True
+    runner.simulation_complete = False
+    runner.first_observation = False
+    runner.occupancy_next_holiday = False
+    runner.occupancy_next_timestep = 1
+    runner.agents = ["HVAC"]
+    runner.observation_config = config()
+    runner.act_event = MagicMock()
+    runner.act_event.wait.return_value = True
+    runner.act_queue = Queue()
+    runner.act_queue.put({})
+    runner.generals_config = {"timeout": 1}
+    runner.action_mapper = {}
+    runner.agent_variables_and_handles = {}
+    runner.internal_variables_and_handles = {"internal_actuators": [{"occ": 1}, {"occ": 9}]}
+    runner._send_actions(None)
+    assert ex.set_actuator_value.call_args.kwargs["actuator_value"] == 0
+
+
+def test_callback_mismatch_stops_and_wakes_reset():
+    ex, _ = clock(datetime(2026, 12, 4, 7), 1)
+    runner = EnvironmentRunner.__new__(EnvironmentRunner)
+    runner.api = SimpleNamespace(exchange=ex, runtime=MagicMock())
+    runner._init_callback = lambda state: True
+    runner.simulation_complete = False
+    runner.first_observation = True
+    runner.agents = ["HVAC"]
+    runner.observation_config = config(occupation_time_steps_in_hour=4)
+    runner.observation_config["HVAC"].update({
+        "simulation_parameters": {name: False for name in _SIMPLE_PARAMETERS + ["minutes"] + [
+            f"{day}_weather_{var}_at_time" for day in ("today", "tomorrow")
+            for var in WEATHER_VARIABLES
+        ]},
+        "zone_simulation_parameters": {"system_time_step": False, "zone_time_step": False, "zone_time_step_number": False},
+        "use_one_day_weather_prediction": False, "other_obs": {},
+    })
+    runner.agent_variables_and_handles = {
+        f"HVAC_{kind}": [{}, {}] for kind in ("variables", "internal_variables", "meters", "actuators")
+    }
+    runner.obs_event = MagicMock()
+    runner.obs_queue = Queue()
+    runner._collect_obs(None)
+    assert isinstance(runner.callback_error, ValueError)
+    assert runner.simulation_complete
+    assert runner.obs_queue.get_nowait() is None
+    runner.obs_event.set.assert_called_once()
+    runner.api.runtime.stop_simulation.assert_called_once_with(None)
