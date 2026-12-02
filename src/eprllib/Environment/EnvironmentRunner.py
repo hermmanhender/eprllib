@@ -285,6 +285,7 @@ class EnvironmentRunner:
             self.agents,
             self.observation_config,
             self.agent_variables_and_handles,
+            self.first_observation,
         )
         if occupancy is not None:
             self.occupancy_next_timestep = occupancy

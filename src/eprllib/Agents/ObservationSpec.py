@@ -40,6 +40,8 @@ class ObservationSpec:
     occupation_prediction_hours: int = 24
     confidence_level: float = 0.95
     lambdaa: float = 0.05
+    occupation_time_steps_in_hour: int = 6
+    occupation_holidays: Optional[List[str]] = None
 
     def __init__(
         self,
@@ -60,7 +62,9 @@ class ObservationSpec:
         occupation_schedule: Optional[Tuple[str, str, str]] = None,
         occupation_prediction_hours: int = 24,
         confidence_level: float = 0.95,
-        lambdaa: float = 0.05
+        lambdaa: float = 0.05,
+        occupation_time_steps_in_hour: int = 6,
+        occupation_holidays: Optional[List[str]] = None,
         ) -> None:
         """
         Construction method.
@@ -126,6 +130,10 @@ class ObservationSpec:
             occupation_prediction_hours (int): Occupation prediction hours for the user occupation forecast. Default is 24.
             confidence_level (float): Confidence level for the user occupation forecast. Default is 0.95.
             lambdaa (float): Decay value of the confidence level. Default is 0.05.
+            occupation_time_steps_in_hour (int): EnergyPlus zone timesteps per hour.
+                Must match the model; occupancy profiles contain six slots per hour.
+            occupation_holidays (List[str], optional): Holiday dates in ISO YYYY-MM-DD format.
+                Unlisted future dates are treated as non-holidays.
 
         Raises:
 
@@ -193,6 +201,8 @@ class ObservationSpec:
         self.occupation_schedule = occupation_schedule
         self.occupation_prediction_hours = occupation_prediction_hours
         self.lambdaa = lambdaa
+        self.occupation_time_steps_in_hour = occupation_time_steps_in_hour
+        self.occupation_holidays = occupation_holidays
 
     def __getitem__(self, key:str) -> Any:
         return getattr(self, key)
@@ -241,6 +251,9 @@ class ObservationSpec:
         if self.occupation_prediction_hours <= 0 or self.occupation_prediction_hours > 24:
                 self.occupation_prediction_hours = 24
                 logger.warning(f"ObservationSpec: The variable 'occupation_prediction_hours' must be between 1 and 24. It is taken the value of {self.occupation_prediction_hours}. The value of 24 is used.")
+
+        if not isinstance(self.occupation_time_steps_in_hour, int) or not 1 <= self.occupation_time_steps_in_hour <= 6:
+            raise ValueError("ObservationSpec: occupation_time_steps_in_hour must be between 1 and 6.")
 
         if self.user_occupation_forecast:
             if self.occupation_schedule is None:

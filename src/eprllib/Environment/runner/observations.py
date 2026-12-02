@@ -1,5 +1,6 @@
 """Observation builders that read the EnergyPlus API exchange."""
 from typing import Any, Callable, Dict, List, Tuple
+from datetime import datetime, timedelta
 
 from ...Utils.observation_utils import (
     get_other_obs_name,
@@ -101,7 +102,8 @@ def get_other_obs(agent: str, observation_config: Dict[str, Any]) -> Dict[str, A
 
 
 def get_user_occupation_forecast(
-    exchange: Any, state: Any, agent: str, observation_config: Dict[str, Any]
+    exchange: Any, state: Any, agent: str, observation_config: Dict[str, Any],
+    first_observation: bool = False,
     ) -> Tuple[Dict[str, Any], float | None]:
     """
     User occupation forecast for the current timestep.
@@ -112,14 +114,36 @@ def get_user_occupation_forecast(
     """
     cfg = observation_config[agent]
     occupancy_next_timestep: float | None = None
+    if not cfg['user_occupation_function'] and not cfg['user_occupation_forecast']:
+        return {}, None
+
+    num_ts = exchange.num_time_steps_in_hour(state)
+    if num_ts != cfg.get('occupation_time_steps_in_hour', 6):
+        raise ValueError("occupation_time_steps_in_hour must match the EnergyPlus zone timestep count")
+    current_time = datetime(
+        exchange.year(state), exchange.month(state), exchange.day_of_month(state),
+        exchange.hour(state),
+    )
+    current_step = exchange.zone_time_step_number(state)
+    current_holiday = exchange.holiday_index(state) > 0
+    holidays = set(cfg.get('occupation_holidays') or ())
+    holiday_calendar = lambda day: day.isoformat() in holidays
+
     if cfg['user_occupation_function']:
+        next_step = current_step if first_observation else current_step + 1
+        next_time = current_time
+        if next_step > num_ts:
+            next_step = 1
+            next_time += timedelta(hours=1)
+        next_holiday = (current_holiday if next_time.date() == current_time.date()
+                        else holiday_calendar(next_time.date()))
         occupancy_next_timestep = calculate_occupancy(
-            exchange.zone_time_step_number(state),
-            exchange.hour(state),
-            exchange.day_of_month(state),
-            exchange.month(state),
-            exchange.year(state),
-            exchange.holiday_index(state) > 0,
+            next_step,
+            next_time.hour,
+            next_time.day,
+            next_time.month,
+            next_time.year,
+            next_holiday,
             cfg['user_type'],
             cfg['zone_type'],
             cfg['confidence_level'],
@@ -127,20 +151,21 @@ def get_user_occupation_forecast(
 
     variables: Dict[str, Any] = {}
     if cfg['user_occupation_forecast']:
-        num_ts = exchange.num_time_steps_in_hour(state)
         forecast_vector = calculate_occupancy_forecast(
-            exchange.hour(state),
-            exchange.day_of_month(state),
-            exchange.month(state),
-            exchange.year(state),
+            current_time.hour,
+            current_time.day,
+            current_time.month,
+            current_time.year,
             cfg['user_type'],
             cfg['zone_type'],
             cfg['occupation_prediction_hours'],
             cfg['confidence_level'],
             cfg['lambdaa'],
             num_ts,
+            current_holiday,
+            holiday_calendar,
         )
-        for h in range(24):
+        for h in forecast_vector:
             for timestep in range(1, num_ts + 1):
                 variables[
                     get_user_occupation_forecast_name(agent, h, timestep)

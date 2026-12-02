@@ -19,6 +19,7 @@ def collect_agent_states(
     agents: List[str],
     observation_config: Dict[str, Any],
     agent_variables_and_handles: Dict[str, Any],
+    first_observation: bool = False,
     ) -> Tuple[Dict[str, Dict[str, Any]], float | None]:
     """
     Gather the full (unfiltered) state of every agent.
@@ -68,7 +69,7 @@ def collect_agent_states(
         states.update(
             observations.get_other_obs(agent, observation_config))
         forecast, occupancy = observations.get_user_occupation_forecast(
-            exchange, state, agent, observation_config
+            exchange, state, agent, observation_config, first_observation
             )
         states.update(forecast)
         if occupancy is not None:
