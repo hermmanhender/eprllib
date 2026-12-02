@@ -6,6 +6,7 @@ import pytest
 
 from eprllib.Environment.runner.actions import apply_agent_actions, apply_internal_actuators
 from eprllib.Environment.runner.collect_obs import collect_agent_states, is_last_timestep
+from eprllib.Environment.runner import ep_path
 from eprllib.Environment.runner.handles import init_handles
 from eprllib.Environment.runner.observations import (
     get_other_obs,
@@ -20,6 +21,40 @@ from eprllib.Environment.runner.variable_definitions import (
     set_meters,
     set_variables,
 )
+
+
+def test_configure_ep_paths_registers_each_dll_directory_once(monkeypatch, tmp_path):
+    add_directory = MagicMock()
+    monkeypatch.setattr(ep_path.os, "add_dll_directory", add_directory, raising=False)
+    monkeypatch.setattr(ep_path, "_dll_directory_handles", {}, raising=False)
+    monkeypatch.setattr(ep_path.sys, "path", list(ep_path.sys.path))
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("PYTHONPATH", "")
+    first = str(tmp_path / "worker_0")
+    second = str(tmp_path / "worker_1")
+
+    for _ in range(1200):
+        assert ep_path.configure_ep_paths(first, "24-2-0") == first
+    ep_path.configure_ep_paths(second, "24-2-0")
+
+    assert add_directory.call_count == 2
+    assert add_directory.call_args_list[0].args == (first,)
+    assert add_directory.call_args_list[1].args == (second,)
+
+
+def test_configure_ep_paths_retries_failed_dll_registration(monkeypatch, tmp_path):
+    add_directory = MagicMock(side_effect=[FileNotFoundError("missing"), MagicMock()])
+    monkeypatch.setattr(ep_path.os, "add_dll_directory", add_directory, raising=False)
+    monkeypatch.setattr(ep_path, "_dll_directory_handles", {}, raising=False)
+    monkeypatch.setattr(ep_path.sys, "path", list(ep_path.sys.path))
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("PYTHONPATH", "")
+    path = str(tmp_path / "worker")
+
+    with pytest.raises(FileNotFoundError):
+        ep_path.configure_ep_paths(path, "24-2-0")
+    assert ep_path.configure_ep_paths(path, "24-2-0") == path
+    assert add_directory.call_count == 2
 
 
 def test_is_last_timestep():

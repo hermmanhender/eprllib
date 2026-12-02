@@ -1,10 +1,15 @@
 """Configuration of the Python/OS paths needed to import the EnergyPlus API."""
 import os
 import sys
+from threading import Lock
 from typing import Optional
 
 from ...Utils.add_ep_to_path import EP_API_add_path
 from ...Utils.logger import logger
+
+
+_dll_directory_handles: dict[str, object] = {}
+_dll_directory_lock = Lock()
 
 
 def configure_ep_paths(ep_worker_path: Optional[str], ep_version: str) -> Optional[str]:
@@ -40,9 +45,12 @@ def configure_ep_paths(ep_worker_path: Optional[str], ep_version: str) -> Option
 
         # Avoids "DLL load failed" for Python >= 3.8 on Windows.
         if hasattr(os, 'add_dll_directory'):
-            try:
-                os.add_dll_directory(ep_worker_path)
-            except RuntimeError as e:
-                logger.debug("EnvironmentRunner: Could not explicitly add DLL directory: %s", e)
+            directory_key = os.path.normcase(os.path.abspath(ep_worker_path))
+            with _dll_directory_lock:
+                if directory_key not in _dll_directory_handles:
+                    try:
+                        _dll_directory_handles[directory_key] = os.add_dll_directory(ep_worker_path)
+                    except RuntimeError as e:
+                        logger.debug("EnvironmentRunner: Could not explicitly add DLL directory: %s", e)
 
     return ep_worker_path
