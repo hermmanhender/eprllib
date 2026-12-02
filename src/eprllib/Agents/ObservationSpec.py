@@ -275,6 +275,8 @@ class ObservationSpec:
         counter += sum([1 for value in self.prediction_variables.values() if value])
         if self.use_actuator_state:
             counter += 1
+        if self.user_occupation_forecast:
+            counter += 1
         counter += len(self.other_obs)
 
         if counter == 0:

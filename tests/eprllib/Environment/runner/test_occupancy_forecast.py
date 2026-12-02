@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from eprllib.Agents.ObservationSpec import ObservationSpec
 from eprllib.Environment.EnvironmentRunner import EnvironmentRunner
 from eprllib.Environment.runner.observations import (
     WEATHER_VARIABLES, _SIMPLE_PARAMETERS, get_user_occupation_forecast,
@@ -23,6 +24,11 @@ def config(**overrides):
     }
     cfg.update(overrides)
     return {"HVAC": cfg}
+
+
+def test_forecast_only_observation_spec():
+    spec = ObservationSpec(user_occupation_forecast=True, occupation_schedule=("a", "b", "c"))
+    assert spec.build()["user_occupation_forecast"]
 
 
 def clock(when, step, holiday=False):
